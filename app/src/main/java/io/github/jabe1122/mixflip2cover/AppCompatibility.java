@@ -185,10 +185,11 @@ final class AppCompatibility {
 
     /** NetEase Cloud Music builds whose obfuscated MiMiniPlayerActivity.H8() was verified (9.6.x). */
     private static final long NETEASE_MIN = 9006000L, NETEASE_MAX_EXCLUSIVE = 9007000L;
-    /** WeChat Input Method builds whose obfuscated layout cache (utils.m1) was verified (4.0.0: 58xxx, 4.0.1: 59xxx). */
+    /** WeChat Input Method builds whose obfuscated layout cache was verified (4.0.0: 58xxx, 4.0.1: 59xxx, 4.0.2: 60xxx; 61xxx+ resolved structurally). */
     static final long WETYPE_V400_MIN = 58000L;
     static final long WETYPE_V401_MIN = 59000L;
-    static final long WETYPE_MIN = WETYPE_V400_MIN, WETYPE_MAX_EXCLUSIVE = 60000L;
+    static final long WETYPE_V402_MIN = 60000L;
+    static final long WETYPE_MIN = WETYPE_V400_MIN;
 
     private static XposedModule hookModule;
     private static volatile boolean packageInspected;
@@ -266,35 +267,61 @@ final class AppCompatibility {
     }
 
     static boolean isSupportedWeTypeM1Version(long versionCode) {
-        return versionCode >= WETYPE_MIN && versionCode < WETYPE_MAX_EXCLUSIVE;
+        return versionCode >= WETYPE_MIN;
     }
 
     static boolean isWeTypeV401(long versionCode) {
-        return versionCode >= WETYPE_V401_MIN && versionCode < WETYPE_MAX_EXCLUSIVE;
+        return versionCode >= WETYPE_V401_MIN && versionCode < WETYPE_V402_MIN;
+    }
+
+    static boolean isWeTypeV402OrLater(long versionCode) {
+        return versionCode >= WETYPE_V402_MIN;
+    }
+
+    static boolean isWeTypeV401OrLater(long versionCode) {
+        return versionCode >= WETYPE_V401_MIN;
+    }
+
+    static String weTypeUiUtilClassName(long versionCode) {
+        return isWeTypeV402OrLater(versionCode)
+                ? "com.tencent.wetype.plugin.hld.utils.l1"
+                : "com.tencent.wetype.plugin.hld.utils.m1";
+    }
+
+    static String weTypeHeightHelperClassName(long versionCode) {
+        return isWeTypeV402OrLater(versionCode)
+                ? "com.tencent.wetype.plugin.hld.utils.h1"
+                : "com.tencent.wetype.plugin.hld.utils.i1";
     }
 
     static String weTypeUpdateResourceLayoutMethod(long versionCode) {
-        return isWeTypeV401(versionCode) ? "f3" : "h3";
+        return isWeTypeV401OrLater(versionCode) ? "f3" : "h3";
     }
 
     static String weTypeModeFlowMethod(long versionCode) {
-        return isWeTypeV401(versionCode) ? "h3" : "j3";
+        return isWeTypeV401OrLater(versionCode) ? "h3" : "j3";
     }
 
     static String weTypeRebuildAllMethod(long versionCode) {
-        return isWeTypeV401(versionCode) ? "c2" : "e2";
+        return isWeTypeV401OrLater(versionCode) ? "c2" : "e2";
     }
 
     static String weTypeResetDataCacheMethod(long versionCode) {
-        return isWeTypeV401(versionCode) ? "g2" : "i2";
+        return isWeTypeV401OrLater(versionCode) ? "g2" : "i2";
     }
 
     static String weTypeDefaultBodyHeightMethod(long versionCode) {
-        return isWeTypeV401(versionCode) ? "k0" : "j0";
+        return isWeTypeV401OrLater(versionCode) ? "k0" : "j0";
     }
 
     static String weTypeSelfDrawScaleMethod(long versionCode) {
+        if (isWeTypeV402OrLater(versionCode)) return "z2";
         return isWeTypeV401(versionCode) ? "B2" : "F2";
+    }
+
+    static String[] weTypeSelfDrawScaleMethods(long versionCode) {
+        if (isWeTypeV402OrLater(versionCode)) return new String[]{"z2", "y2"};
+        return isWeTypeV401(versionCode) ? new String[]{"B2"} : new String[]{"F2"};
     }
 
     static boolean isModuleOverriddenMetrics(android.util.DisplayMetrics dm) {
@@ -2329,8 +2356,372 @@ final class AppCompatibility {
         return false;
     }
 
+    private static final String WETYPE_UTILS_PREFIX = "com.tencent.wetype.plugin.hld.utils.";
+    private static final String[] WETYPE_UI_UTIL_FALLBACK_SUFFIXES = {
+            "l1", "m1", "k1", "n1", "j1", "o1", "i1", "p1", "h1", "q1", "r1", "s1", "g1",
+            "t1", "u1", "v1", "w1", "x1", "y1", "z1", "f1", "e1", "d1", "c1", "b1", "a1",
+            "l0", "m0", "k0", "n0", "l2", "m2", "k2", "n2"
+    };
+    private static final String[] WETYPE_HEIGHT_HELPER_FALLBACK_SUFFIXES = {
+            "h1", "i1", "g1", "j1", "f1", "k1", "l1", "m1", "e1", "n1", "d1", "o1", "p1", "q1"
+    };
+
+    static final class WeTypeSymbols {
+        final Class<?> uiUtilClass;
+        final Class<?> heightHelperClass;
+        final Class<?> keyboardTypeClass;
+        final Class<?> heightModelClass;
+        final java.lang.reflect.Field heightModelBodyField;
+        final java.lang.reflect.Field heightModelBottomField;
+        final java.lang.reflect.Field uiUtilSingletonField;
+        final java.lang.reflect.Field uiUtilDensityDpiField;
+        final java.lang.reflect.Method updateResourceLayoutMethod;
+        final java.lang.reflect.Method modeFlowMethod;
+        final java.lang.reflect.Method rebuildAllMethod;
+        final java.lang.reflect.Method resetDataCacheMethod;
+        final java.lang.reflect.Method resetFoldStateMethod;
+        final java.lang.reflect.Method syncLastFieldsMethod;
+        final java.lang.reflect.Method cachedScreenWidthMethod;
+        final java.lang.reflect.Method keyboardWidthMethod;
+        final java.lang.reflect.Method heightModelGetterMethod;
+        final java.lang.reflect.Method heightModelDefaultMethod;
+        final java.lang.reflect.Method heightHelperGetMethod;
+        final java.lang.reflect.Method heightHelperDefaultMethod;
+
+        WeTypeSymbols(
+                Class<?> uiUtilClass,
+                Class<?> heightHelperClass,
+                Class<?> keyboardTypeClass,
+                Class<?> heightModelClass,
+                java.lang.reflect.Field heightModelBodyField,
+                java.lang.reflect.Field heightModelBottomField,
+                java.lang.reflect.Field uiUtilSingletonField,
+                java.lang.reflect.Field uiUtilDensityDpiField,
+                java.lang.reflect.Method updateResourceLayoutMethod,
+                java.lang.reflect.Method modeFlowMethod,
+                java.lang.reflect.Method rebuildAllMethod,
+                java.lang.reflect.Method resetDataCacheMethod,
+                java.lang.reflect.Method resetFoldStateMethod,
+                java.lang.reflect.Method syncLastFieldsMethod,
+                java.lang.reflect.Method cachedScreenWidthMethod,
+                java.lang.reflect.Method keyboardWidthMethod,
+                java.lang.reflect.Method heightModelGetterMethod,
+                java.lang.reflect.Method heightModelDefaultMethod,
+                java.lang.reflect.Method heightHelperGetMethod,
+                java.lang.reflect.Method heightHelperDefaultMethod) {
+            this.uiUtilClass = uiUtilClass;
+            this.heightHelperClass = heightHelperClass;
+            this.keyboardTypeClass = keyboardTypeClass;
+            this.heightModelClass = heightModelClass;
+            this.heightModelBodyField = heightModelBodyField;
+            this.heightModelBottomField = heightModelBottomField;
+            this.uiUtilSingletonField = uiUtilSingletonField;
+            this.uiUtilDensityDpiField = uiUtilDensityDpiField;
+            this.updateResourceLayoutMethod = updateResourceLayoutMethod;
+            this.modeFlowMethod = modeFlowMethod;
+            this.rebuildAllMethod = rebuildAllMethod;
+            this.resetDataCacheMethod = resetDataCacheMethod;
+            this.resetFoldStateMethod = resetFoldStateMethod;
+            this.syncLastFieldsMethod = syncLastFieldsMethod;
+            this.cachedScreenWidthMethod = cachedScreenWidthMethod;
+            this.keyboardWidthMethod = keyboardWidthMethod;
+            this.heightModelGetterMethod = heightModelGetterMethod;
+            this.heightModelDefaultMethod = heightModelDefaultMethod;
+            this.heightHelperGetMethod = heightHelperGetMethod;
+            this.heightHelperDefaultMethod = heightHelperDefaultMethod;
+        }
+    }
+
+    private static final Map<ClassLoader, WeTypeSymbols> resolvedWeTypeSymbolsCache = new WeakHashMap<>();
+
+    private static Class<?> loadWeTypeClassNoInit(ClassLoader cl, String className) {
+        if (cl == null || className == null) return null;
+        try {
+            return Class.forName(className, false, cl);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static java.lang.reflect.Method findUniqueNonStaticMethod(
+            Class<?> cls, Class<?> returnType, Class<?>... paramTypes) {
+        if (cls == null) return null;
+        java.lang.reflect.Method match = null;
+        for (java.lang.reflect.Method m : cls.getDeclaredMethods()) {
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+            if (returnType != null && m.getReturnType() != returnType) continue;
+            if (java.util.Arrays.equals(m.getParameterTypes(), paramTypes)) {
+                if (match != null) return null;
+                match = m;
+            }
+        }
+        return match;
+    }
+
+    private static java.lang.reflect.Method findNamedMethod(
+            Class<?> cls, String name, boolean expectStatic, Class<?> returnType, Class<?>... paramTypes) {
+        if (cls == null || name == null) return null;
+        try {
+            java.lang.reflect.Method m = cls.getDeclaredMethod(name, paramTypes);
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) != expectStatic) return null;
+            if (returnType != null && m.getReturnType() != returnType) return null;
+            return m;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static java.lang.reflect.Field findIntFieldInHierarchy(Class<?> cls, String name) {
+        for (Class<?> cur = cls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            try {
+                java.lang.reflect.Field f = cur.getDeclaredField(name);
+                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                    f.setAccessible(true);
+                    return f;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static WeTypeSymbols tryBuildWeTypeSymbols(
+            ClassLoader cl, Class<?> uiUtilClass, long versionCode) {
+        if (uiUtilClass == null) return null;
+        try {
+            java.lang.reflect.Field singletonField = uiUtilClass.getDeclaredField("a");
+            if (!java.lang.reflect.Modifier.isStatic(singletonField.getModifiers())
+                    || singletonField.getType() != uiUtilClass) {
+                return null;
+            }
+            singletonField.setAccessible(true);
+            java.lang.reflect.Field tagField = uiUtilClass.getDeclaredField("b");
+            if (!java.lang.reflect.Modifier.isStatic(tagField.getModifiers())
+                    || tagField.getType() != String.class) {
+                return null;
+            }
+            java.lang.reflect.Method updateResMethod = findNamedMethod(
+                    uiUtilClass, weTypeUpdateResourceLayoutMethod(versionCode), false, void.class,
+                    Context.class, android.content.res.Configuration.class);
+            if (updateResMethod == null) {
+                updateResMethod = findUniqueNonStaticMethod(
+                        uiUtilClass, void.class, Context.class, android.content.res.Configuration.class);
+            }
+            java.lang.reflect.Method rebuildAllMethod = findNamedMethod(
+                    uiUtilClass, weTypeRebuildAllMethod(versionCode), false, void.class,
+                    Context.class, boolean.class, boolean.class, boolean.class, boolean.class);
+            if (rebuildAllMethod == null) {
+                rebuildAllMethod = findUniqueNonStaticMethod(
+                        uiUtilClass, void.class,
+                        Context.class, boolean.class, boolean.class, boolean.class, boolean.class);
+            }
+            java.lang.reflect.Method resetDataCacheMethod = findNamedMethod(
+                    uiUtilClass, weTypeResetDataCacheMethod(versionCode), false, void.class,
+                    Context.class, boolean.class);
+            if (resetDataCacheMethod == null) {
+                resetDataCacheMethod = findUniqueNonStaticMethod(
+                        uiUtilClass, void.class, Context.class, boolean.class);
+            }
+            if (updateResMethod == null || rebuildAllMethod == null || resetDataCacheMethod == null) {
+                return null;
+            }
+            updateResMethod.setAccessible(true);
+            rebuildAllMethod.setAccessible(true);
+            resetDataCacheMethod.setAccessible(true);
+
+            java.lang.reflect.Field dpiField = null;
+            try {
+                java.lang.reflect.Field rf = uiUtilClass.getDeclaredField("r");
+                if (java.lang.reflect.Modifier.isStatic(rf.getModifiers()) && rf.getType() == int.class) {
+                    rf.setAccessible(true);
+                    dpiField = rf;
+                }
+            } catch (Throwable ignored) {
+            }
+
+            java.lang.reflect.Method modeFlowMethod = findNamedMethod(
+                    uiUtilClass, weTypeModeFlowMethod(versionCode), false, void.class);
+            if (modeFlowMethod != null) modeFlowMethod.setAccessible(true);
+            java.lang.reflect.Method resetFoldMethod = isWeTypeV401OrLater(versionCode)
+                    ? findNamedMethod(uiUtilClass, "e2", false, void.class, boolean.class)
+                    : null;
+            if (resetFoldMethod != null) resetFoldMethod.setAccessible(true);
+            java.lang.reflect.Method syncLastMethod = isWeTypeV401OrLater(versionCode)
+                    ? findNamedMethod(uiUtilClass, "i2", false, void.class)
+                    : null;
+            if (syncLastMethod != null) syncLastMethod.setAccessible(true);
+            java.lang.reflect.Method cachedWidthMethod = findNamedMethod(
+                    uiUtilClass, "y", false, int.class, boolean.class);
+            if (cachedWidthMethod != null) cachedWidthMethod.setAccessible(true);
+
+            Class<?> tClass = loadWeTypeClassNoInit(cl, "com.tencent.wetype.plugin.hld.keyboard.t");
+            java.lang.reflect.Method kbWidthMethod = tClass != null
+                    ? findNamedMethod(uiUtilClass, "I0", false, int.class, tClass)
+                    : null;
+            if (kbWidthMethod != null) kbWidthMethod.setAccessible(true);
+
+            java.lang.reflect.Method g0Method = null;
+            Class<?> heightModelClass = null;
+            java.lang.reflect.Field bodyField = null;
+            java.lang.reflect.Field bottomField = null;
+            if (tClass != null) {
+                java.lang.reflect.Method namedG0 = findNamedMethod(uiUtilClass, "G0", false, null, tClass);
+                if (namedG0 != null) {
+                    Class<?> ret = namedG0.getReturnType();
+                    java.lang.reflect.Field df = findIntFieldInHierarchy(ret, "d");
+                    java.lang.reflect.Field ef = findIntFieldInHierarchy(ret, "e");
+                    if (df != null && ef != null) {
+                        g0Method = namedG0;
+                        heightModelClass = ret;
+                        bodyField = df;
+                        bottomField = ef;
+                    }
+                }
+                if (g0Method == null) {
+                    for (java.lang.reflect.Method m : uiUtilClass.getDeclaredMethods()) {
+                        if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+                        Class<?>[] ps = m.getParameterTypes();
+                        if (ps.length != 1 || ps[0] != tClass) continue;
+                        Class<?> ret = m.getReturnType();
+                        if (ret.isPrimitive() || ret == String.class || View.class.isAssignableFrom(ret)) continue;
+                        java.lang.reflect.Field df = findIntFieldInHierarchy(ret, "d");
+                        java.lang.reflect.Field ef = findIntFieldInHierarchy(ret, "e");
+                        if (df != null && ef != null) {
+                            g0Method = m;
+                            heightModelClass = ret;
+                            bodyField = df;
+                            bottomField = ef;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (bodyField == null || bottomField == null) {
+                Class<?> a7bClass = loadWeTypeClassNoInit(cl, "a7.b");
+                if (a7bClass != null) {
+                    java.lang.reflect.Field df = findIntFieldInHierarchy(a7bClass, "d");
+                    java.lang.reflect.Field ef = findIntFieldInHierarchy(a7bClass, "e");
+                    if (df != null && ef != null) {
+                        if (heightModelClass == null) heightModelClass = a7bClass;
+                        bodyField = df;
+                        bottomField = ef;
+                    }
+                }
+            }
+            java.lang.reflect.Method h0Method = null;
+            if (tClass != null && heightModelClass != null) {
+                h0Method = findNamedMethod(
+                        uiUtilClass, "H0", true, heightModelClass, uiUtilClass, tClass, int.class, Object.class);
+                if (h0Method == null) {
+                    for (java.lang.reflect.Method m : uiUtilClass.getDeclaredMethods()) {
+                        if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+                        if (m.getReturnType() != heightModelClass) continue;
+                        Class<?>[] ps = m.getParameterTypes();
+                        if (ps.length == 4 && ps[0] == uiUtilClass && ps[1] == tClass
+                                && ps[2] == int.class && ps[3] == Object.class) {
+                            h0Method = m;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            Class<?> heightHelperClass = null;
+            java.lang.reflect.Method helperGet = null;
+            java.lang.reflect.Method helperDefault = null;
+            if (tClass != null && heightModelClass != null) {
+                List<String> helperCandidates = new ArrayList<>();
+                helperCandidates.add(weTypeHeightHelperClassName(versionCode));
+                for (String sfx : WETYPE_HEIGHT_HELPER_FALLBACK_SUFFIXES) {
+                    String cand = WETYPE_UTILS_PREFIX + sfx;
+                    if (!helperCandidates.contains(cand)) helperCandidates.add(cand);
+                }
+                for (String candName : helperCandidates) {
+                    Class<?> cand = loadWeTypeClassNoInit(cl, candName);
+                    if (cand == null || cand == uiUtilClass) continue;
+                    java.lang.reflect.Method y0 = findNamedMethod(
+                            cand, "Y0", false, heightModelClass, tClass, boolean.class);
+                    if (y0 == null) {
+                        y0 = findUniqueNonStaticMethod(cand, heightModelClass, tClass, boolean.class);
+                    }
+                    java.lang.reflect.Method w0 = findNamedMethod(
+                            cand, "W0", false, heightModelClass, tClass);
+                    if (w0 == null && y0 != null) {
+                        for (java.lang.reflect.Method m : cand.getDeclaredMethods()) {
+                            if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                                    && m.getReturnType() == heightModelClass
+                                    && java.util.Arrays.equals(m.getParameterTypes(), new Class<?>[]{tClass})) {
+                                w0 = m;
+                                break;
+                            }
+                        }
+                    }
+                    if (w0 != null && y0 != null) {
+                        heightHelperClass = cand;
+                        helperGet = w0;
+                        helperDefault = y0;
+                        break;
+                    }
+                }
+            }
+
+            return new WeTypeSymbols(
+                    uiUtilClass,
+                    heightHelperClass,
+                    tClass,
+                    heightModelClass,
+                    bodyField,
+                    bottomField,
+                    singletonField,
+                    dpiField,
+                    updateResMethod,
+                    modeFlowMethod,
+                    rebuildAllMethod,
+                    resetDataCacheMethod,
+                    resetFoldMethod,
+                    syncLastMethod,
+                    cachedWidthMethod,
+                    kbWidthMethod,
+                    g0Method,
+                    h0Method,
+                    helperGet,
+                    helperDefault);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static WeTypeSymbols resolveWeTypeSymbols(ClassLoader cl, long versionCode) {
+        if (cl == null || !isSupportedWeTypeM1Version(versionCode)) return null;
+        synchronized (resolvedWeTypeSymbolsCache) {
+            WeTypeSymbols cached = resolvedWeTypeSymbolsCache.get(cl);
+            if (cached != null) return cached;
+        }
+        List<String> candidates = new ArrayList<>();
+        candidates.add(weTypeUiUtilClassName(versionCode));
+        for (String sfx : WETYPE_UI_UTIL_FALLBACK_SUFFIXES) {
+            String cand = WETYPE_UTILS_PREFIX + sfx;
+            if (!candidates.contains(cand)) candidates.add(cand);
+        }
+        for (String candName : candidates) {
+            Class<?> cand = loadWeTypeClassNoInit(cl, candName);
+            WeTypeSymbols resolved = tryBuildWeTypeSymbols(cl, cand, versionCode);
+            if (resolved != null) {
+                synchronized (resolvedWeTypeSymbolsCache) {
+                    resolvedWeTypeSymbolsCache.put(cl, resolved);
+                }
+                return resolved;
+            }
+        }
+        return null;
+    }
+
     private static volatile long lastInnerStaleResetUptimeMs;
+    private static volatile ClassLoader cachedWeTypeInspectorCl;
     private static volatile Class<?> cachedWeTypeSelfDrawOClass;
+    private static volatile java.lang.reflect.Field cachedWeTypeSelfDrawRField;
+    private static volatile java.lang.reflect.Method cachedWeTypeRowMaxWidthMethod;
+    private static volatile java.lang.reflect.Field cachedWeTypeKeyboardSCField;
     private static volatile java.lang.reflect.Field cachedWeTypeSelfDrawONField;
     private static volatile java.lang.reflect.Method cachedWeTypeGetKeyboardTypeMethod;
     private static volatile Object cachedWeTypeM1Instance;
@@ -2349,7 +2740,7 @@ final class AppCompatibility {
 
     static boolean isWeTypeLaidOutKeyWidthStale(int laidOutRowWidth, int expectedKeyboardWidth) {
         // Full-row self-drawn keyboards always span at least CoverDisplay.CAMERA_LEFT (~810px minus rounding);
-        // row-0 rounding vs m1.I0(t) is <= 24px (including in user one-handed mode where m1.I0(t) itself shrinks),
+        // row-0 rounding vs uiUtil.I0(t) is <= 24px (including in user one-handed mode where uiUtil.I0(t) itself shrinks),
         // whereas display transitions (e.g. 1224 -> 1168 virtual display = 56px, cover <-> inner = 200..414px) exceed 36px.
         if (laidOutRowWidth < 720 || expectedKeyboardWidth < 720) {
             return false;
@@ -2359,34 +2750,113 @@ final class AppCompatibility {
 
     private static boolean ensureWeTypeSelfDrawInspectors(ClassLoader cl) {
         if (cl == null) return false;
-        if (cachedWeTypeSelfDrawONField != null
+        if (cachedWeTypeInspectorCl == cl
+                && cachedWeTypeSelfDrawOClass != null
                 && cachedWeTypeGetKeyboardTypeMethod != null
                 && cachedWeTypeM1Instance != null
                 && cachedWeTypeM1I0Method != null
-                && cachedWeTypeM1YMethod != null) {
+                && cachedWeTypeM1YMethod != null
+                && (cachedWeTypeSelfDrawRField != null
+                        || cachedWeTypeKeyboardSCField != null
+                        || cachedWeTypeSelfDrawONField != null)) {
             return true;
         }
         try {
+            WeTypeSymbols sym = resolveWeTypeSymbols(cl, packageVersionCode);
+            if (sym == null || sym.keyboardWidthMethod == null || sym.cachedScreenWidthMethod == null) {
+                return false;
+            }
+            Object uiUtilInst = sym.uiUtilSingletonField.get(null);
+            if (uiUtilInst == null) return false;
             Class<?> oCls = cl.loadClass("com.tencent.wetype.plugin.hld.keyboard.selfdraw.o");
-            java.lang.reflect.Field nField = oCls.getDeclaredField("N");
-            nField.setAccessible(true);
+            java.lang.reflect.Field rField = null;
+            try {
+                java.lang.reflect.Field rf = oCls.getDeclaredField("R");
+                if (Map.class.isAssignableFrom(rf.getType())) {
+                    rf.setAccessible(true);
+                    rField = rf;
+                }
+            } catch (Throwable ignored) {
+            }
+            java.lang.reflect.Field scField = null;
+            try {
+                Class<?> sCls = oCls.getSuperclass();
+                if (sCls != null) {
+                    java.lang.reflect.Field cf = sCls.getDeclaredField("c");
+                    if (cf.getType() == int.class) {
+                        cf.setAccessible(true);
+                        scField = cf;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            java.lang.reflect.Field nField = null;
+            try {
+                java.lang.reflect.Field nf = oCls.getDeclaredField("N");
+                if (nf.getType() == int.class) {
+                    nf.setAccessible(true);
+                    nField = nf;
+                }
+            } catch (Throwable ignored) {
+            }
             java.lang.reflect.Method getKbType = oCls.getMethod("getKeyboardType");
-            Class<?> tCls = cl.loadClass("com.tencent.wetype.plugin.hld.keyboard.t");
-            Class<?> m1Cls = cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1");
-            Object m1Inst = m1Cls.getDeclaredField("a").get(null);
-            if (m1Inst == null) return false;
-            java.lang.reflect.Method i0Method = m1Cls.getDeclaredMethod("I0", tCls);
-            java.lang.reflect.Method yMethod = m1Cls.getDeclaredMethod("y", boolean.class);
+            cachedWeTypeInspectorCl = cl;
             cachedWeTypeSelfDrawOClass = oCls;
+            cachedWeTypeSelfDrawRField = rField;
+            cachedWeTypeRowMaxWidthMethod = null;
+            cachedWeTypeKeyboardSCField = scField;
             cachedWeTypeSelfDrawONField = nField;
             cachedWeTypeGetKeyboardTypeMethod = getKbType;
-            cachedWeTypeM1Instance = m1Inst;
-            cachedWeTypeM1I0Method = i0Method;
-            cachedWeTypeM1YMethod = yMethod;
-            return true;
+            cachedWeTypeM1Instance = uiUtilInst;
+            cachedWeTypeM1I0Method = sym.keyboardWidthMethod;
+            cachedWeTypeM1YMethod = sym.cachedScreenWidthMethod;
+            return rField != null || scField != null || nField != null;
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static int readWeTypeSelfDrawLaidOutWidth(View node) {
+        if (node == null) return 0;
+        if (cachedWeTypeSelfDrawRField != null) {
+            try {
+                Object mapObj = cachedWeTypeSelfDrawRField.get(node);
+                if (mapObj instanceof Map<?, ?> rowMap) {
+                    Object row0 = rowMap.get(0);
+                    if (row0 != null) {
+                        java.lang.reflect.Method cMethod = cachedWeTypeRowMaxWidthMethod;
+                        if (cMethod == null || cMethod.getDeclaringClass() != row0.getClass()) {
+                            cMethod = row0.getClass().getDeclaredMethod("c");
+                            if (cMethod.getReturnType() == int.class) {
+                                cMethod.setAccessible(true);
+                                cachedWeTypeRowMaxWidthMethod = cMethod;
+                            } else {
+                                cMethod = null;
+                            }
+                        }
+                        if (cMethod != null && cMethod.invoke(row0) instanceof Integer w && w > 0) {
+                            return w;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (cachedWeTypeKeyboardSCField != null) {
+            try {
+                int sw = cachedWeTypeKeyboardSCField.getInt(node);
+                if (sw >= 720) return sw;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (cachedWeTypeSelfDrawONField != null) {
+            try {
+                int nw = cachedWeTypeSelfDrawONField.getInt(node);
+                if (nw >= 720) return nw;
+            } catch (Throwable ignored) {
+            }
+        }
+        return 0;
     }
 
     private static View findStaleWeTypeKeyboardInTree(View node, int coverTargetWidth) {
@@ -2401,7 +2871,7 @@ final class AppCompatibility {
                     && cachedWeTypeSelfDrawOClass != null
                     && cachedWeTypeSelfDrawOClass.isInstance(node)) {
                 try {
-                    int laidOutW = cachedWeTypeSelfDrawONField.getInt(node);
+                    int laidOutW = readWeTypeSelfDrawLaidOutWidth(node);
                     if (laidOutW > 0) {
                         if (coverTargetWidth > 0) {
                             Object yObj = cachedWeTypeM1YMethod.invoke(cachedWeTypeM1Instance, false);
@@ -2437,7 +2907,7 @@ final class AppCompatibility {
         if (rootView == null
                 || rebuildingWeType
                 || !"com.tencent.wetype".equals(packageName)
-                || !isWeTypeV401(packageVersionCode)) {
+                || !isWeTypeV401OrLater(packageVersionCode)) {
             return false;
         }
         View stale = findStaleWeTypeKeyboardInTree(rootView, coverTargetWidth);
@@ -2452,7 +2922,7 @@ final class AppCompatibility {
         if (ctx == null
                 || rebuildingWeType
                 || !"com.tencent.wetype".equals(packageName)
-                || !isWeTypeV401(packageVersionCode)) {
+                || !isWeTypeV401OrLater(packageVersionCode)) {
             return false;
         }
         long now = android.os.SystemClock.uptimeMillis();
@@ -2466,10 +2936,11 @@ final class AppCompatibility {
                     : CoverDisplay.WIDTH + 1;
             if (targetReal == null && expectedW <= CoverDisplay.WIDTH) return false;
             ClassLoader cl = ctx.getClassLoader();
-            Class<?> m1Class = cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1");
-            Object m1Instance = m1Class.getDeclaredField("a").get(null);
-            if (m1Instance == null) return false;
-            Object widthObj = m1Class.getDeclaredMethod("y", boolean.class).invoke(m1Instance, false);
+            WeTypeSymbols sym = resolveWeTypeSymbols(cl, packageVersionCode);
+            if (sym == null || sym.cachedScreenWidthMethod == null) return false;
+            Object uiUtilInstance = sym.uiUtilSingletonField.get(null);
+            if (uiUtilInstance == null) return false;
+            Object widthObj = sym.cachedScreenWidthMethod.invoke(uiUtilInstance, false);
             if (widthObj instanceof Integer cachedW && isImeWidthCacheStaleForDisplay(cachedW, expectedW)) {
                 return true;
             }
@@ -2699,18 +3170,29 @@ final class AppCompatibility {
 
     private static final java.util.Set<ClassLoader> hookedWeTypeClassLoaders =
             java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private static final java.util.Set<Class<?>> hookedWeTypeUiUtilClasses =
+            java.util.Collections.newSetFromMap(new WeakHashMap<>());
     private static volatile boolean weTypeViewHooksInstalled;
 
     private static void ensureWeTypeCoverHooksInstalled(Context c) {
         if (c == null || hookModule == null || !"com.tencent.wetype".equals(packageName)) return;
         ClassLoader cl = c.getClassLoader();
         if (cl != null) {
-            boolean shouldInstall;
+            boolean needBaseHooks;
             synchronized (hookedWeTypeClassLoaders) {
-                shouldInstall = hookedWeTypeClassLoaders.add(cl);
+                needBaseHooks = hookedWeTypeClassLoaders.add(cl);
             }
-            if (shouldInstall) {
-                installWeTypeCoverHooks(hookModule, cl);
+            boolean needUiUtilHooks = false;
+            if (!needBaseHooks && isSupportedWeTypeM1Version(packageVersionCode)) {
+                WeTypeSymbols sym = resolveWeTypeSymbols(cl, packageVersionCode);
+                if (sym != null) {
+                    synchronized (hookedWeTypeUiUtilClasses) {
+                        needUiUtilHooks = !hookedWeTypeUiUtilClasses.contains(sym.uiUtilClass);
+                    }
+                }
+            }
+            if (needBaseHooks || needUiUtilHooks) {
+                installWeTypeCoverHooks(hookModule, cl, needBaseHooks);
             }
         }
     }
@@ -2798,15 +3280,15 @@ final class AppCompatibility {
     }
 
     static View weTypeResetInputViewArg(long versionCode, ViewGroup container, View rootView) {
-        // WeType 4.0.1 (59xxx) refactored WxHldService.Q(View) so its parameter is ignoreView
+        // WeType 4.0.1+ (59xxx, 60xxx) refactored WxHldService.Q(View) so its parameter is ignoreView
         // (returning early without attaching when targetChildView == ignoreView); 4.0.0 (58xxx) passed rv directly.
-        return isWeTypeV401(versionCode) ? container : rootView;
+        return isWeTypeV401OrLater(versionCode) ? container : rootView;
     }
 
     /**
-     * WeChat Input Method caches keyboard dimensions in the obfuscated singleton utils.m1 and pre-builds its
-     * ImeRootView / ImeCandidateView / keyboard views in model.N. The member names were verified on WeType 4.0.0
-     * (58xxx) and 4.0.1 (59xxx); other versions skip direct m1 manipulation.
+     * WeChat Input Method caches keyboard dimensions in its obfuscated WxImeUIUtil singleton (utils.m1 on 4.0.0/4.0.1,
+     * utils.l1 on 4.0.2, or structurally resolved on 4.0.3+) and pre-builds its ImeRootView / ImeCandidateView /
+     * keyboard views in model.N.
      */
     private static void invalidateWeTypeCachedDimensions(
             Context ctx, android.content.res.Configuration cfg, boolean viewReady) {
@@ -2829,37 +3311,31 @@ final class AppCompatibility {
                     applyInnerRealToConfig(cfg, targetReal);
                 }
             }
-            Class<?> m1Class = cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1");
-            Object m1Instance = m1Class.getDeclaredField("a").get(null);
-            if (m1Instance == null || m1Instance.getClass() != m1Class) return;
-            if (isWeTypeV401(packageVersionCode)) {
+            WeTypeSymbols sym = resolveWeTypeSymbols(cl, packageVersionCode);
+            if (sym == null) return;
+            Object uiUtilInstance = sym.uiUtilSingletonField.get(null);
+            if (uiUtilInstance == null || uiUtilInstance.getClass() != sym.uiUtilClass) return;
+            if (sym.resetFoldStateMethod != null) {
                 try {
-                    java.lang.reflect.Method resetFoldState = m1Class.getDeclaredMethod("e2", boolean.class);
-                    resetFoldState.setAccessible(true);
-                    resetFoldState.invoke(m1Instance, false);
+                    sym.resetFoldStateMethod.invoke(uiUtilInstance, false);
                 } catch (Throwable ignored) {
                 }
             }
-            if (cfg != null) {
+            if (cfg != null && sym.uiUtilDensityDpiField != null) {
                 try {
-                    java.lang.reflect.Field rField = m1Class.getDeclaredField("r");
-                    rField.setAccessible(true);
-                    rField.setInt(null, cfg.densityDpi);
+                    sym.uiUtilDensityDpiField.setInt(null, cfg.densityDpi);
                 } catch (Throwable ignored) {
                 }
             }
-            String updateResLayoutName = weTypeUpdateResourceLayoutMethod(packageVersionCode);
             try {
-                m1Class.getDeclaredMethod(updateResLayoutName, Context.class, android.content.res.Configuration.class)
-                        .invoke(m1Instance, appCtx, cfg);
+                sym.updateResourceLayoutMethod.invoke(uiUtilInstance, appCtx, cfg);
             } catch (Throwable ignored) {
             }
-            String modeFlowName = weTypeModeFlowMethod(packageVersionCode);
-            try {
-                java.lang.reflect.Method modeFlowMethod = m1Class.getDeclaredMethod(modeFlowName);
-                modeFlowMethod.setAccessible(true);
-                modeFlowMethod.invoke(m1Instance);
-            } catch (Throwable ignored) {
+            if (sym.modeFlowMethod != null) {
+                try {
+                    sym.modeFlowMethod.invoke(uiUtilInstance);
+                } catch (Throwable ignored) {
+                }
             }
             syncWeTypeResources(ctx);
             Class<?> nClass = null;
@@ -2872,22 +3348,16 @@ final class AppCompatibility {
                 existingRoot = hField.get(null);
             } catch (Throwable ignored) {
             }
-            String rebuildAllName = weTypeRebuildAllMethod(packageVersionCode);
-            String resetDataCacheName = weTypeResetDataCacheMethod(packageVersionCode);
             if (viewReady || existingRoot != null) {
                 boolean rebuiltAll = false;
                 try {
-                    java.lang.reflect.Method rebuildAll = m1Class.getDeclaredMethod(
-                            rebuildAllName, Context.class, boolean.class, boolean.class, boolean.class, boolean.class);
-                    rebuildAll.setAccessible(true);
-                    rebuildAll.invoke(m1Instance, appCtx, true, true, false, false);
+                    sym.rebuildAllMethod.invoke(uiUtilInstance, appCtx, true, true, false, false);
                     rebuiltAll = true;
                 } catch (Throwable ignored) {
                 }
                 if (!rebuiltAll) {
                     try {
-                        m1Class.getDeclaredMethod(resetDataCacheName, Context.class, boolean.class)
-                                .invoke(m1Instance, appCtx, false);
+                        sym.resetDataCacheMethod.invoke(uiUtilInstance, appCtx, false);
                     } catch (Throwable ignored) {
                     }
                 }
@@ -2938,16 +3408,13 @@ final class AppCompatibility {
                 }
             } else {
                 try {
-                    m1Class.getDeclaredMethod(resetDataCacheName, Context.class, boolean.class)
-                            .invoke(m1Instance, appCtx, false);
+                    sym.resetDataCacheMethod.invoke(uiUtilInstance, appCtx, false);
                 } catch (Throwable ignored) {
                 }
             }
-            if (isWeTypeV401(packageVersionCode)) {
+            if (sym.syncLastFieldsMethod != null) {
                 try {
-                    java.lang.reflect.Method syncLastFields = m1Class.getDeclaredMethod("i2");
-                    syncLastFields.setAccessible(true);
-                    syncLastFields.invoke(m1Instance);
+                    sym.syncLastFieldsMethod.invoke(uiUtilInstance);
                 } catch (Throwable ignored) {
                 }
             }
@@ -2960,404 +3427,467 @@ final class AppCompatibility {
         }
     }
 
-    private static void installWeTypeCoverHooks(XposedModule module, ClassLoader cl) {
+    private static void installWeTypeCoverHooks(XposedModule module, ClassLoader cl, boolean installBaseHooks) {
         try {
+            WeTypeSymbols resolvedSym = null;
             if (cl != null) {
-                try {
-                    Class<?> b7bClass = cl.loadClass("b7.b");
-                    module.hook(b7bClass.getDeclaredMethod("getDisplayMetrics")).intercept(chain -> {
-                        if (Boolean.TRUE.equals(inMetricsOrDisplayHook.get())) {
-                            return chain.proceed();
-                        }
-                        Object res = chain.proceed();
-                        boolean entered = enterDisplayMetricsGuard();
-                        try {
-                            if (imeCoverActive) {
-                                if (isCachedImeNonCoverDisplay()) {
-                                    imeCoverActive = false;
-                                    lastImeBoundsRotation = -1;
+                if (installBaseHooks) {
+                    try {
+                        Class<?> b7bClass = cl.loadClass("b7.b");
+                        module.hook(b7bClass.getDeclaredMethod("getDisplayMetrics")).intercept(chain -> {
+                            if (Boolean.TRUE.equals(inMetricsOrDisplayHook.get())) {
+                                return chain.proceed();
+                            }
+                            Object res = chain.proceed();
+                            boolean entered = enterDisplayMetricsGuard();
+                            try {
+                                if (imeCoverActive) {
+                                    if (isCachedImeNonCoverDisplay()) {
+                                        imeCoverActive = false;
+                                        lastImeBoundsRotation = -1;
+                                        android.util.DisplayMetrics cachedReal = imeNonCoverMetrics;
+                                        restoreOverridesWithoutDisplayQuery(cachedReal);
+                                        if (res instanceof android.util.DisplayMetrics dm
+                                                && cachedReal != null
+                                                && (isCoverSizedMetrics(dm)
+                                                        || ((imeLastDisplayId != Display.DEFAULT_DISPLAY || weTypeVirtualDisplaySynced)
+                                                                && isMetricsMismatchedForTarget(dm, cachedReal)))) {
+                                            applyInnerRealToMetrics(dm, cachedReal);
+                                        }
+                                        return res;
+                                    }
+                                    if (res instanceof android.util.DisplayMetrics dm) {
+                                        int liveRot = getLiveImeDisplayRotation(false);
+                                        int rot = liveRot >= 0 ? liveRot
+                                                : (imeRotation >= 0 ? imeRotation : android.view.Surface.ROTATION_0);
+                                        imeRotation = rot;
+                                        overrideMetrics(dm,
+                                                CoverDisplay.coverImeWidth(rot),
+                                                CoverDisplay.coverImeDisplayHeight(rot),
+                                                CoverDisplay.coverImeDensityDpi(rot, ModuleConfig.imeDpiScalePercent()));
+                                    }
+                                } else if (res instanceof android.util.DisplayMetrics dm
+                                        && isCachedImeNonCoverDisplay()) {
                                     android.util.DisplayMetrics cachedReal = imeNonCoverMetrics;
-                                    restoreOverridesWithoutDisplayQuery(cachedReal);
-                                    if (res instanceof android.util.DisplayMetrics dm
-                                            && cachedReal != null
+                                    if (cachedReal != null
                                             && (isCoverSizedMetrics(dm)
                                                     || ((imeLastDisplayId != Display.DEFAULT_DISPLAY || weTypeVirtualDisplaySynced)
                                                             && isMetricsMismatchedForTarget(dm, cachedReal)))) {
                                         applyInnerRealToMetrics(dm, cachedReal);
                                     }
-                                    return res;
                                 }
-                                if (res instanceof android.util.DisplayMetrics dm) {
-                                    int liveRot = getLiveImeDisplayRotation(false);
-                                    int rot = liveRot >= 0 ? liveRot
-                                            : (imeRotation >= 0 ? imeRotation : android.view.Surface.ROTATION_0);
-                                    imeRotation = rot;
-                                    overrideMetrics(dm,
-                                            CoverDisplay.coverImeWidth(rot),
-                                            CoverDisplay.coverImeDisplayHeight(rot),
-                                            CoverDisplay.coverImeDensityDpi(rot, ModuleConfig.imeDpiScalePercent()));
-                                }
-                            } else if (res instanceof android.util.DisplayMetrics dm
-                                    && isCachedImeNonCoverDisplay()) {
-                                android.util.DisplayMetrics cachedReal = imeNonCoverMetrics;
-                                if (cachedReal != null
-                                        && (isCoverSizedMetrics(dm)
-                                                || ((imeLastDisplayId != Display.DEFAULT_DISPLAY || weTypeVirtualDisplaySynced)
-                                                        && isMetricsMismatchedForTarget(dm, cachedReal)))) {
-                                    applyInnerRealToMetrics(dm, cachedReal);
-                                }
+                            } catch (Throwable ignored) {
+                            } finally {
+                                exitDisplayMetricsGuard(entered);
                             }
-                        } catch (Throwable ignored) {
-                        } finally {
-                            exitDisplayMetricsGuard(entered);
-                        }
-                        return res;
-                    });
-                } catch (Throwable ignored) {
-                }
+                            return res;
+                        });
+                    } catch (Throwable ignored) {
+                    }
 
-                try {
-                    Class<?> appLikeClass = cl.loadClass("com.tencent.wetype.HldApplicationLike");
-                    java.lang.reflect.Method getAppMethod = appLikeClass.getMethod("getApplication");
-                    module.hook(appLikeClass.getDeclaredMethod("onCreate")).intercept(chain -> {
-                        try {
-                            Object self = chain.getThisObject();
-                            if (self != null && getAppMethod.invoke(self) instanceof Context appCtx) {
-                                refreshWeTypeCoverState(appCtx);
-                                if (imeCoverActive) {
-                                    syncWeTypeResources(appCtx);
-                                }
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                        return chain.proceed();
-                    });
-                    module.hook(appLikeClass.getDeclaredMethod(
-                            "onConfigurationChanged", android.content.res.Configuration.class)).intercept(chain -> {
-                        Context appCtx = null;
-                        boolean wasCover = imeCoverActive;
-                        try {
-                            Object self = chain.getThisObject();
-                            appCtx = self != null && getAppMethod.invoke(self) instanceof Context c ? c : null;
-                            if (appCtx != null) {
-                                refreshWeTypeCoverState(appCtx);
-                            }
-                            Context svc = activeImeServiceRef != null ? activeImeServiceRef.get() : null;
-                            Context syncCtx = svc != null ? svc : appCtx;
-                            boolean nonCoverCfg = chain.getArg(0) instanceof android.content.res.Configuration argCfg
-                                    && isInnerScreenConfig(argCfg);
-                            if (nonCoverCfg) {
-                                imeCoverActive = false;
-                                imeOnNonCoverDisplay = true;
-                            }
-                            if (imeCoverActive) {
-                                boolean nonSizeChanged = false;
-                                if (chain.getArg(0) instanceof android.content.res.Configuration cfg) {
-                                    nonSizeChanged = hasWeTypeNonSizeConfigChange(cfg);
-                                    adaptImeConfig(cfg, imeRotation);
-                                }
-                                if (syncCtx != null) syncWeTypeResources(syncCtx);
-                                int targetW = CoverDisplay.coverImeWidth(imeRotation);
-                                if (lastImeAdaptedWidth != targetW) {
-                                    if (svc != null) {
-                                        adaptImeServiceContextAndWindow(svc, true);
-                                    } else if (appCtx != null) {
-                                        updateWeTypeCache(appCtx, targetW);
-                                    }
-                                }
-                                if (lastImeAdaptedWidth == targetW && !nonSizeChanged) {
-                                    // Prevent HldApplicationLike.onConfigurationChanged -> m1.C2/A2 from calling
-                                    // requestHideSelf(0) and closing the active cover keyboard mid-input or mid-rotation,
-                                    // while still propagating Dark Mode, locale, and font-scale updates.
-                                    return null;
-                                }
-                            } else {
-                                boolean hadVirtualSync = weTypeVirtualDisplaySynced;
-                                if (wasCover || !overriddenOriginals.isEmpty()
-                                        || (syncCtx != null && !isImeOnCoverDisplay(syncCtx) && hasStaleWeTypeResourcesForTarget(syncCtx))) {
-                                    lastImeBoundsRotation = -1;
-                                    restoreOverrides(false, syncCtx);
-                                    if (syncCtx != null) syncWeTypeResources(syncCtx);
-                                }
-                                if (chain.getArg(0) instanceof android.content.res.Configuration cfg
-                                        && syncCtx != null
-                                        && !isImeOnCoverDisplay(syncCtx)) {
-                                    android.util.DisplayMetrics targetReal = queryImeTargetRealMetrics(syncCtx);
-                                    if (targetReal != null
-                                            && (isCoverSizedConfig(cfg)
-                                                    || ((imeLastDisplayId != Display.DEFAULT_DISPLAY || hadVirtualSync)
-                                                            && isConfigMismatchedForTarget(cfg, targetReal)))) {
-                                        applyInnerRealToConfig(cfg, targetReal);
-                                    }
-                                }
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                        Object res = chain.proceed();
-                        try {
-                            Context svc = activeImeServiceRef != null ? activeImeServiceRef.get() : null;
-                            if (imeCoverActive) {
-                                int targetW = CoverDisplay.coverImeWidth(imeRotation);
-                                if (svc != null && lastImeAdaptedWidth != targetW) {
-                                    adaptImeServiceContextAndWindow(svc, true);
-                                } else if (appCtx != null && lastImeAdaptedWidth != targetW) {
-                                    updateWeTypeCache(appCtx, targetW);
-                                }
-                            } else {
-                                if (svc != null
-                                        && (wasCover
-                                                || lastImeAdaptedWidth > 0
-                                                || weTypeNeedsInnerReset
-                                                || isWeTypeWidthCacheStaleForInner(svc))) {
-                                    adaptImeServiceContextAndWindow(svc, true);
-                                } else if (appCtx != null
-                                        && !isImeOnCoverDisplay(appCtx)
-                                        && (wasCover
-                                                || lastImeAdaptedWidth > 0
-                                                || weTypeNeedsInnerReset
-                                                || isWeTypeWidthCacheStaleForInner(appCtx))) {
-                                    updateWeTypeCache(appCtx, 0, true);
-                                }
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                        return res;
-                    });
-                } catch (Throwable ignored) {
-                }
-
-                if (isSupportedWeTypeM1Version(packageVersionCode)) {
                     try {
-                        Class<?> m1Class = cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1");
-                        String updateResLayoutName = weTypeUpdateResourceLayoutMethod(packageVersionCode);
-                        module.hook(m1Class.getDeclaredMethod(
-                                updateResLayoutName, Context.class, android.content.res.Configuration.class)).intercept(chain -> {
-                            Context ctxArg = chain.getArg(0) instanceof Context c ? c : null;
+                        Class<?> appLikeClass = cl.loadClass("com.tencent.wetype.HldApplicationLike");
+                        java.lang.reflect.Method getAppMethod = appLikeClass.getMethod("getApplication");
+                        module.hook(appLikeClass.getDeclaredMethod("onCreate")).intercept(chain -> {
                             try {
-                                if (ctxArg != null && activeImeServiceRef == null) {
-                                    refreshWeTypeCoverState(ctxArg);
+                                Object self = chain.getThisObject();
+                                if (self != null && getAppMethod.invoke(self) instanceof Context appCtx) {
+                                    refreshWeTypeCoverState(appCtx);
+                                    if (imeCoverActive) {
+                                        syncWeTypeResources(appCtx);
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            return chain.proceed();
+                        });
+                        module.hook(appLikeClass.getDeclaredMethod(
+                                "onConfigurationChanged", android.content.res.Configuration.class)).intercept(chain -> {
+                            Context appCtx = null;
+                            boolean wasCover = imeCoverActive;
+                            try {
+                                Object self = chain.getThisObject();
+                                appCtx = self != null && getAppMethod.invoke(self) instanceof Context c ? c : null;
+                                if (appCtx != null) {
+                                    refreshWeTypeCoverState(appCtx);
+                                }
+                                Context svc = activeImeServiceRef != null ? activeImeServiceRef.get() : null;
+                                Context syncCtx = svc != null ? svc : appCtx;
+                                boolean nonCoverCfg = chain.getArg(0) instanceof android.content.res.Configuration argCfg
+                                        && isInnerScreenConfig(argCfg);
+                                if (nonCoverCfg) {
+                                    imeCoverActive = false;
+                                    imeOnNonCoverDisplay = true;
                                 }
                                 if (imeCoverActive) {
-                                    if (chain.getArg(1) instanceof android.content.res.Configuration cfg) {
+                                    boolean nonSizeChanged = false;
+                                    if (chain.getArg(0) instanceof android.content.res.Configuration cfg) {
+                                        nonSizeChanged = hasWeTypeNonSizeConfigChange(cfg);
                                         adaptImeConfig(cfg, imeRotation);
                                     }
-                                    if (ctxArg != null) syncWeTypeResources(ctxArg);
-                                } else if (ctxArg != null && !isImeOnCoverDisplay(ctxArg)) {
-                                    boolean hadVirtualSync = weTypeVirtualDisplaySynced;
-                                    android.util.DisplayMetrics targetReal = queryImeTargetRealMetrics(ctxArg);
-                                    if (chain.getArg(1) instanceof android.content.res.Configuration cfg
-                                            && targetReal != null
-                                            && (isCoverSizedConfig(cfg)
-                                                    || ((imeLastDisplayId != Display.DEFAULT_DISPLAY || hadVirtualSync)
-                                                            && isConfigMismatchedForTarget(cfg, targetReal)))) {
-                                        applyInnerRealToConfig(cfg, targetReal);
+                                    if (syncCtx != null) syncWeTypeResources(syncCtx);
+                                    int targetW = CoverDisplay.coverImeWidth(imeRotation);
+                                    if (lastImeAdaptedWidth != targetW) {
+                                        if (svc != null) {
+                                            adaptImeServiceContextAndWindow(svc, true);
+                                        } else if (appCtx != null) {
+                                            updateWeTypeCache(appCtx, targetW);
+                                        }
                                     }
-                                    if (hasStaleWeTypeResourcesForTarget(ctxArg)) {
-                                        syncWeTypeResources(ctxArg);
+                                    if (lastImeAdaptedWidth == targetW && !nonSizeChanged) {
+                                        // Prevent HldApplicationLike.onConfigurationChanged -> uiUtil.C2/A2 from calling
+                                        // requestHideSelf(0) and closing the active cover keyboard mid-input or mid-rotation,
+                                        // while still propagating Dark Mode, locale, and font-scale updates.
+                                        return null;
+                                    }
+                                } else {
+                                    boolean hadVirtualSync = weTypeVirtualDisplaySynced;
+                                    if (wasCover || !overriddenOriginals.isEmpty()
+                                            || (syncCtx != null && !isImeOnCoverDisplay(syncCtx) && hasStaleWeTypeResourcesForTarget(syncCtx))) {
+                                        lastImeBoundsRotation = -1;
+                                        restoreOverrides(false, syncCtx);
+                                        if (syncCtx != null) syncWeTypeResources(syncCtx);
+                                    }
+                                    if (chain.getArg(0) instanceof android.content.res.Configuration cfg
+                                            && syncCtx != null
+                                            && !isImeOnCoverDisplay(syncCtx)) {
+                                        android.util.DisplayMetrics targetReal = queryImeTargetRealMetrics(syncCtx);
+                                        if (targetReal != null
+                                                && (isCoverSizedConfig(cfg)
+                                                        || ((imeLastDisplayId != Display.DEFAULT_DISPLAY || hadVirtualSync)
+                                                                && isConfigMismatchedForTarget(cfg, targetReal)))) {
+                                            applyInnerRealToConfig(cfg, targetReal);
+                                        }
                                     }
                                 }
                             } catch (Throwable ignored) {
                             }
                             Object res = chain.proceed();
                             try {
-                                if (ctxArg != null) {
-                                    syncWeTypeResources(ctxArg);
+                                Context svc = activeImeServiceRef != null ? activeImeServiceRef.get() : null;
+                                if (imeCoverActive) {
+                                    int targetW = CoverDisplay.coverImeWidth(imeRotation);
+                                    if (svc != null && lastImeAdaptedWidth != targetW) {
+                                        adaptImeServiceContextAndWindow(svc, true);
+                                    } else if (appCtx != null && lastImeAdaptedWidth != targetW) {
+                                        updateWeTypeCache(appCtx, targetW);
+                                    }
+                                } else {
+                                    if (svc != null
+                                            && (wasCover
+                                                    || lastImeAdaptedWidth > 0
+                                                    || weTypeNeedsInnerReset
+                                                    || isWeTypeWidthCacheStaleForInner(svc))) {
+                                        adaptImeServiceContextAndWindow(svc, true);
+                                    } else if (appCtx != null
+                                            && !isImeOnCoverDisplay(appCtx)
+                                            && (wasCover
+                                                    || lastImeAdaptedWidth > 0
+                                                    || weTypeNeedsInnerReset
+                                                    || isWeTypeWidthCacheStaleForInner(appCtx))) {
+                                        updateWeTypeCache(appCtx, 0, true);
+                                    }
                                 }
                             } catch (Throwable ignored) {
                             }
                             return res;
                         });
-                        module.hook(m1Class.getDeclaredMethod("s0")).intercept(chain -> {
-                            if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                return dynamicCoverImeHeightScale();
-                            }
-                            return chain.proceed();
-                        });
-                        if (isWeTypeV401(packageVersionCode)) {
-                            try {
-                                module.hook(m1Class.getDeclaredMethod("g1")).intercept(chain -> {
-                                    if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                        return dynamicCoverImeHeightScale();
-                                    }
-                                    return chain.proceed();
-                                });
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                        final Set<Class<?>> heightScaleCacheClasses =
-                                Collections.newSetFromMap(new ConcurrentHashMap<>());
-                        if (isWeTypeV401(packageVersionCode)) {
-                            for (String fieldName : new String[]{"D", "E"}) {
-                                try {
-                                    java.lang.reflect.Field f = m1Class.getDeclaredField(fieldName);
-                                    f.setAccessible(true);
-                                    Object item = f.get(null);
-                                    if (item != null) {
-                                        heightScaleCacheClasses.add(item.getClass());
-                                    }
-                                } catch (Throwable ignored) {
-                                }
-                            }
-                        } else {
-                            try {
-                                heightScaleCacheClasses.add(cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1$X"));
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                        for (Class<?> scaleCls : heightScaleCacheClasses) {
-                            try {
-                                module.hook(scaleCls.getDeclaredMethod("c")).intercept(chain -> {
-                                    if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                        return dynamicCoverImeHeightScale();
-                                    }
-                                    return chain.proceed();
-                                });
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                        try {
-                            Class<?> m1f0Class = cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1$f0");
-                            module.hook(m1f0Class.getDeclaredMethod("get")).intercept(chain -> {
-                                Object self = chain.getThisObject();
-                                if (imeCoverActive
-                                        && imeRotation == android.view.Surface.ROTATION_180
-                                        && self != null
-                                        && heightScaleCacheClasses.contains(self.getClass())) {
-                                    return dynamicCoverImeHeightScale();
-                                }
-                                return chain.proceed();
-                            });
-                        } catch (Throwable ignored) {
-                        }
-                        try {
-                            Class<?> selfDrawOClass = cl.loadClass("com.tencent.wetype.plugin.hld.keyboard.selfdraw.o");
-                            String selfDrawScaleMethod = weTypeSelfDrawScaleMethod(packageVersionCode);
-                            module.hook(selfDrawOClass.getDeclaredMethod(selfDrawScaleMethod, Float.class)).intercept(chain -> {
-                                if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                    return chain.getArg(0) instanceof Float f
-                                            ? (float) (f * dynamicCoverImeHeightScale())
-                                            : 0f;
-                                }
-                                return chain.proceed();
-                            });
-                        } catch (Throwable ignored) {
-                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
 
-                        Class<?> tClass = cl.loadClass("com.tencent.wetype.plugin.hld.keyboard.t");
-                        module.hook(m1Class.getDeclaredMethod("R", tClass)).intercept(chain -> {
-                            if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                return dynamicCoverImeCandidateHeightPx();
-                            }
-                            return chain.proceed();
-                        });
-                        try {
-                            module.hook(m1Class.getDeclaredMethod("S", m1Class, tClass, int.class, Object.class)).intercept(chain -> {
-                                if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                    return dynamicCoverImeCandidateHeightPx();
+                if (isSupportedWeTypeM1Version(packageVersionCode)) {
+                    resolvedSym = resolveWeTypeSymbols(cl, packageVersionCode);
+                    if (resolvedSym != null) {
+                        boolean shouldHookUiUtil;
+                        synchronized (hookedWeTypeUiUtilClasses) {
+                            shouldHookUiUtil = hookedWeTypeUiUtilClasses.add(resolvedSym.uiUtilClass);
+                        }
+                        if (shouldHookUiUtil) {
+                            try {
+                                final Class<?> uiUtilClass = resolvedSym.uiUtilClass;
+                                final String uiUtilName = uiUtilClass.getName();
+                                module.hook(resolvedSym.updateResourceLayoutMethod).intercept(chain -> {
+                                    Context ctxArg = chain.getArg(0) instanceof Context c ? c : null;
+                                    try {
+                                        if (ctxArg != null && activeImeServiceRef == null) {
+                                            refreshWeTypeCoverState(ctxArg);
+                                        }
+                                        if (imeCoverActive) {
+                                            if (chain.getArg(1) instanceof android.content.res.Configuration cfg) {
+                                                adaptImeConfig(cfg, imeRotation);
+                                            }
+                                            if (ctxArg != null) syncWeTypeResources(ctxArg);
+                                        } else if (ctxArg != null && !isImeOnCoverDisplay(ctxArg)) {
+                                            boolean hadVirtualSync = weTypeVirtualDisplaySynced;
+                                            android.util.DisplayMetrics targetReal = queryImeTargetRealMetrics(ctxArg);
+                                            if (chain.getArg(1) instanceof android.content.res.Configuration cfg
+                                                    && targetReal != null
+                                                    && (isCoverSizedConfig(cfg)
+                                                            || ((imeLastDisplayId != Display.DEFAULT_DISPLAY || hadVirtualSync)
+                                                                    && isConfigMismatchedForTarget(cfg, targetReal)))) {
+                                                applyInnerRealToConfig(cfg, targetReal);
+                                            }
+                                            if (hasStaleWeTypeResourcesForTarget(ctxArg)) {
+                                                syncWeTypeResources(ctxArg);
+                                            }
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                    Object res = chain.proceed();
+                                    try {
+                                        if (ctxArg != null) {
+                                            syncWeTypeResources(ctxArg);
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                    return res;
+                                });
+                                java.lang.reflect.Method s0Method = findNamedMethod(uiUtilClass, "s0", false, double.class);
+                                if (s0Method != null) {
+                                    module.hook(s0Method).intercept(chain -> {
+                                        if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                            return dynamicCoverImeHeightScale();
+                                        }
+                                        return chain.proceed();
+                                    });
                                 }
-                                return chain.proceed();
-                            });
-                        } catch (Throwable ignored) {
-                        }
-                        try {
-                            Class<?> m1cClass = cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1$c");
-                            module.hook(m1cClass.getDeclaredMethod("a", tClass)).intercept(chain -> {
-                                if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                    return dynamicCoverImeCandidateHeightPx();
+                                if (isWeTypeV401OrLater(packageVersionCode)) {
+                                    java.lang.reflect.Method g1Method = findNamedMethod(uiUtilClass, "g1", false, double.class);
+                                    if (g1Method != null) {
+                                        module.hook(g1Method).intercept(chain -> {
+                                            if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                return dynamicCoverImeHeightScale();
+                                            }
+                                            return chain.proceed();
+                                        });
+                                    }
                                 }
-                                return chain.proceed();
-                            });
-                        } catch (Throwable ignored) {
-                        }
+                                final Set<Class<?>> heightScaleCacheClasses =
+                                        Collections.newSetFromMap(new ConcurrentHashMap<>());
+                                final java.util.concurrent.atomic.AtomicBoolean scaleFieldsSynced =
+                                        new java.util.concurrent.atomic.AtomicBoolean(false);
+                                String[] knownScaleInnerSuffixes = isWeTypeV401OrLater(packageVersionCode)
+                                        ? new String[]{"$U", "$l"}
+                                        : new String[]{"$X"};
+                                for (String sfx : knownScaleInnerSuffixes) {
+                                    Class<?> scaleCls = loadWeTypeClassNoInit(cl, uiUtilName + sfx);
+                                    if (scaleCls != null
+                                            && findNamedMethod(scaleCls, "c", false, double.class) != null) {
+                                        heightScaleCacheClasses.add(scaleCls);
+                                    }
+                                }
+                                for (Class<?> scaleCls : heightScaleCacheClasses) {
+                                    try {
+                                        module.hook(scaleCls.getDeclaredMethod("c")).intercept(chain -> {
+                                            if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                return dynamicCoverImeHeightScale();
+                                            }
+                                            return chain.proceed();
+                                        });
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                                Class<?> f0Class = loadWeTypeClassNoInit(cl, uiUtilName + "$f0");
+                                if (f0Class != null) {
+                                    java.lang.reflect.Method f0Get = findNamedMethod(f0Class, "get", false, double.class);
+                                    if (f0Get != null) {
+                                        module.hook(f0Get).intercept(chain -> {
+                                            if (isWeTypeV401OrLater(packageVersionCode)
+                                                    && scaleFieldsSynced.compareAndSet(false, true)) {
+                                                for (String fieldName : new String[]{"D", "E"}) {
+                                                    try {
+                                                        java.lang.reflect.Field f = uiUtilClass.getDeclaredField(fieldName);
+                                                        f.setAccessible(true);
+                                                        Object item = f.get(null);
+                                                        if (item != null) {
+                                                            heightScaleCacheClasses.add(item.getClass());
+                                                        }
+                                                    } catch (Throwable ignored) {
+                                                    }
+                                                }
+                                            }
+                                            Object self = chain.getThisObject();
+                                            if (imeCoverActive
+                                                    && imeRotation == android.view.Surface.ROTATION_180
+                                                    && self != null
+                                                    && heightScaleCacheClasses.contains(self.getClass())) {
+                                                return dynamicCoverImeHeightScale();
+                                            }
+                                            return chain.proceed();
+                                        });
+                                    }
+                                }
+                                Class<?> selfDrawOClass = loadWeTypeClassNoInit(
+                                        cl, "com.tencent.wetype.plugin.hld.keyboard.selfdraw.o");
+                                if (selfDrawOClass != null) {
+                                    for (String selfDrawScaleMethod : weTypeSelfDrawScaleMethods(packageVersionCode)) {
+                                        java.lang.reflect.Method scaleM = findNamedMethod(
+                                                selfDrawOClass, selfDrawScaleMethod, false, float.class, Float.class);
+                                        if (scaleM == null) continue;
+                                        try {
+                                            module.hook(scaleM).intercept(chain -> {
+                                                if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                    return chain.getArg(0) instanceof Float f
+                                                            ? (float) (f * dynamicCoverImeHeightScale())
+                                                            : 0f;
+                                                }
+                                                return chain.proceed();
+                                            });
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                }
 
-                        for (String methodName : new String[]{
-                                "D0", weTypeDefaultBodyHeightMethod(packageVersionCode)}) {
-                            try {
-                                module.hook(m1Class.getDeclaredMethod(methodName, tClass)).intercept(chain -> {
-                                    if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                        return dynamicCoverImeBodyHeightPx();
+                                Class<?> tClass = resolvedSym.keyboardTypeClass;
+                                if (tClass != null) {
+                                    java.lang.reflect.Method rMethod = findNamedMethod(uiUtilClass, "R", false, int.class, tClass);
+                                    if (rMethod != null) {
+                                        module.hook(rMethod).intercept(chain -> {
+                                            if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                return dynamicCoverImeCandidateHeightPx();
+                                            }
+                                            return chain.proceed();
+                                        });
                                     }
-                                    return chain.proceed();
-                                });
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                        String[] syntheticBodyHeightMethods = isWeTypeV401(packageVersionCode)
-                                ? new String[]{"E0"}
-                                : new String[]{"E0", "k0"};
-                        for (String methodName : syntheticBodyHeightMethods) {
-                            try {
-                                module.hook(m1Class.getDeclaredMethod(methodName, m1Class, tClass, int.class, Object.class)).intercept(chain -> {
-                                    if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                        return dynamicCoverImeBodyHeightPx();
+                                    java.lang.reflect.Method sMethod = findNamedMethod(
+                                            uiUtilClass, "S", true, int.class, uiUtilClass, tClass, int.class, Object.class);
+                                    if (sMethod != null) {
+                                        module.hook(sMethod).intercept(chain -> {
+                                            if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                return dynamicCoverImeCandidateHeightPx();
+                                            }
+                                            return chain.proceed();
+                                        });
                                     }
-                                    return chain.proceed();
-                                });
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                        for (String subClsName : new String[]{
-                                "com.tencent.wetype.plugin.hld.utils.m1$J",
-                                "com.tencent.wetype.plugin.hld.utils.m1$n"}) {
-                            try {
-                                Class<?> subCls = cl.loadClass(subClsName);
-                                module.hook(subCls.getDeclaredMethod("a", tClass)).intercept(chain -> {
-                                    if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
-                                        return dynamicCoverImeBodyHeightPx();
+                                    Class<?> cInnerClass = loadWeTypeClassNoInit(cl, uiUtilName + "$c");
+                                    java.lang.reflect.Method cInnerA = findNamedMethod(cInnerClass, "a", false, int.class, tClass);
+                                    if (cInnerA != null) {
+                                        module.hook(cInnerA).intercept(chain -> {
+                                            if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                return dynamicCoverImeCandidateHeightPx();
+                                            }
+                                            return chain.proceed();
+                                        });
                                     }
-                                    return chain.proceed();
-                                });
-                            } catch (Throwable ignored) {
-                            }
-                        }
 
-                        Class<?> i1Class = cl.loadClass("com.tencent.wetype.plugin.hld.utils.i1");
-                        Class<?> a7bClass = cl.loadClass("a7.b");
-                        java.lang.reflect.Field dField = a7bClass.getDeclaredField("d");
-                        java.lang.reflect.Field eField = a7bClass.getDeclaredField("e");
-                        dField.setAccessible(true);
-                        eField.setAccessible(true);
-                        module.hook(i1Class.getDeclaredMethod("W0", tClass)).intercept(chain -> {
-                            Object q = chain.proceed();
-                            adjustWeTypeHeightModel(q, dField, eField);
-                            return q;
-                        });
-                        try {
-                            module.hook(i1Class.getDeclaredMethod("Y0", tClass, boolean.class)).intercept(chain -> {
-                                Object q = chain.proceed();
-                                adjustWeTypeHeightModel(q, dField, eField);
-                                return q;
-                            });
-                        } catch (Throwable ignored) {
+                                    for (String methodName : new String[]{
+                                            "D0", weTypeDefaultBodyHeightMethod(packageVersionCode)}) {
+                                        java.lang.reflect.Method bodyM = findNamedMethod(
+                                                uiUtilClass, methodName, false, int.class, tClass);
+                                        if (bodyM == null) continue;
+                                        try {
+                                            module.hook(bodyM).intercept(chain -> {
+                                                if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                    return dynamicCoverImeBodyHeightPx();
+                                                }
+                                                return chain.proceed();
+                                            });
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                    String[] syntheticBodyHeightMethods = isWeTypeV401OrLater(packageVersionCode)
+                                            ? new String[]{"E0"}
+                                            : new String[]{"E0", "k0"};
+                                    for (String methodName : syntheticBodyHeightMethods) {
+                                        java.lang.reflect.Method synM = findNamedMethod(
+                                                uiUtilClass, methodName, true, int.class,
+                                                uiUtilClass, tClass, int.class, Object.class);
+                                        if (synM == null) continue;
+                                        try {
+                                            module.hook(synM).intercept(chain -> {
+                                                if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                    return dynamicCoverImeBodyHeightPx();
+                                                }
+                                                return chain.proceed();
+                                            });
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                    for (String subSfx : new String[]{"$J", "$n"}) {
+                                        Class<?> subCls = loadWeTypeClassNoInit(cl, uiUtilName + subSfx);
+                                        java.lang.reflect.Method subA = findNamedMethod(subCls, "a", false, int.class, tClass);
+                                        if (subA == null) continue;
+                                        try {
+                                            module.hook(subA).intercept(chain -> {
+                                                if (imeCoverActive && imeRotation == android.view.Surface.ROTATION_180) {
+                                                    return dynamicCoverImeBodyHeightPx();
+                                                }
+                                                return chain.proceed();
+                                            });
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+
+                                    java.lang.reflect.Field dField = resolvedSym.heightModelBodyField;
+                                    java.lang.reflect.Field eField = resolvedSym.heightModelBottomField;
+                                    if (dField != null && eField != null) {
+                                        if (resolvedSym.heightHelperGetMethod != null) {
+                                            module.hook(resolvedSym.heightHelperGetMethod).intercept(chain -> {
+                                                Object q = chain.proceed();
+                                                adjustWeTypeHeightModel(q, dField, eField);
+                                                return q;
+                                            });
+                                        }
+                                        if (resolvedSym.heightHelperDefaultMethod != null) {
+                                            try {
+                                                module.hook(resolvedSym.heightHelperDefaultMethod).intercept(chain -> {
+                                                    Object q = chain.proceed();
+                                                    adjustWeTypeHeightModel(q, dField, eField);
+                                                    return q;
+                                                });
+                                            } catch (Throwable ignored) {
+                                            }
+                                        }
+                                        if (resolvedSym.heightModelGetterMethod != null) {
+                                            try {
+                                                module.hook(resolvedSym.heightModelGetterMethod).intercept(chain -> {
+                                                    Object q = chain.proceed();
+                                                    adjustWeTypeHeightModel(q, dField, eField);
+                                                    return q;
+                                                });
+                                            } catch (Throwable ignored) {
+                                            }
+                                        }
+                                        if (resolvedSym.heightModelDefaultMethod != null) {
+                                            try {
+                                                module.hook(resolvedSym.heightModelDefaultMethod).intercept(chain -> {
+                                                    Object q = chain.proceed();
+                                                    adjustWeTypeHeightModel(q, dField, eField);
+                                                    return q;
+                                                });
+                                            } catch (Throwable ignored) {
+                                            }
+                                        }
+                                        Class<?> lInnerClass = loadWeTypeClassNoInit(cl, uiUtilName + "$L");
+                                        java.lang.reflect.Method lInnerA = resolvedSym.heightModelClass != null
+                                                ? findNamedMethod(lInnerClass, "a", false, resolvedSym.heightModelClass, tClass)
+                                                : null;
+                                        if (lInnerA != null) {
+                                            try {
+                                                module.hook(lInnerA).intercept(chain -> {
+                                                    Object q = chain.proceed();
+                                                    adjustWeTypeHeightModel(q, dField, eField);
+                                                    return q;
+                                                });
+                                            } catch (Throwable ignored) {
+                                            }
+                                        }
+                                    }
+                                }
+                                ModLog.i(TAG, "installed WeType classLoader hooks cl=" + cl
+                                        + " ver=" + packageVersionCode
+                                        + " uiUtil=" + uiUtilClass.getSimpleName()
+                                        + " heightHelper=" + (resolvedSym.heightHelperClass != null
+                                                ? resolvedSym.heightHelperClass.getSimpleName() : "none"));
+                                ModLog.recordHookHealth("wetype_hooks",
+                                        "ok:v" + packageVersionCode + ":" + uiUtilClass.getSimpleName());
+                            } catch (Throwable t) {
+                                Log.w(TAG, "WeType uiUtil hooks failed for cl=" + cl, t);
+                            }
                         }
-                        try {
-                            module.hook(m1Class.getDeclaredMethod("G0", tClass)).intercept(chain -> {
-                                Object q = chain.proceed();
-                                adjustWeTypeHeightModel(q, dField, eField);
-                                return q;
-                            });
-                        } catch (Throwable ignored) {
-                        }
-                        try {
-                            module.hook(m1Class.getDeclaredMethod("H0", m1Class, tClass, int.class, Object.class)).intercept(chain -> {
-                                Object q = chain.proceed();
-                                adjustWeTypeHeightModel(q, dField, eField);
-                                return q;
-                            });
-                        } catch (Throwable ignored) {
-                        }
-                        try {
-                            Class<?> m1LClass = cl.loadClass("com.tencent.wetype.plugin.hld.utils.m1$L");
-                            module.hook(m1LClass.getDeclaredMethod("a", tClass)).intercept(chain -> {
-                                Object q = chain.proceed();
-                                adjustWeTypeHeightModel(q, dField, eField);
-                                return q;
-                            });
-                        } catch (Throwable ignored) {
-                        }
-                        ModLog.i(TAG, "installed WeType classLoader hooks cl=" + cl + " ver=" + packageVersionCode);
-                    } catch (Throwable t) {
-                        Log.w(TAG, "WeType m1 hooks failed for cl=" + cl, t);
+                    } else {
+                        ModLog.i(TAG, "WeType uiUtil class unresolved for cl=" + cl + " ver=" + packageVersionCode);
                     }
                 }
             }
@@ -3502,10 +4032,9 @@ final class AppCompatibility {
                 }
                 return chain.proceed();
             });
-            ModLog.recordHookHealth("wetype_hooks",
-                    isSupportedWeTypeM1Version(packageVersionCode)
-                            ? ("ok:v" + packageVersionCode)
-                            : ("basic:v" + packageVersionCode));
+            if (resolvedSym == null) {
+                ModLog.recordHookHealth("wetype_hooks", "basic:v" + packageVersionCode);
+            }
         } catch (Throwable t) {
             ModLog.recordHookHealth("wetype_hooks", "err:" + t.getClass().getSimpleName());
             Log.w(TAG, "WeType cover hooks skipped", t);

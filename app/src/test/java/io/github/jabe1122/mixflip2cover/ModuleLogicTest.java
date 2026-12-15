@@ -687,24 +687,29 @@ public class ModuleLogicTest {
     }
 
     @Test
-    public void weTypeVersionSupport_andObfuscatedMethodTableFor400And401() {
-        // Below 4.0.0 (58000) and >= 60000 are outside verified m1 table range
+    public void weTypeVersionSupport_andObfuscatedMethodTableFor400To402Plus() {
+        // Below 4.0.0 (58000) is outside supported WeType 4.x architecture
         assertFalse(AppCompatibility.isSupportedWeTypeM1Version(57999L));
         assertFalse(AppCompatibility.isWeTypeV401(57999L));
-        assertFalse(AppCompatibility.isSupportedWeTypeM1Version(60000L));
-        assertFalse(AppCompatibility.isWeTypeV401(60000L));
+        assertFalse(AppCompatibility.isWeTypeV401OrLater(57999L));
+        assertFalse(AppCompatibility.isWeTypeV402OrLater(57999L));
 
         // WeType 4.0.0 (58xxx)
         assertTrue(AppCompatibility.isSupportedWeTypeM1Version(58000L));
         assertTrue(AppCompatibility.isSupportedWeTypeM1Version(58999L));
         assertFalse(AppCompatibility.isWeTypeV401(58000L));
         assertFalse(AppCompatibility.isWeTypeV401(58999L));
+        assertFalse(AppCompatibility.isWeTypeV401OrLater(58999L));
+        assertFalse(AppCompatibility.isWeTypeV402OrLater(58999L));
+        assertEquals("com.tencent.wetype.plugin.hld.utils.m1", AppCompatibility.weTypeUiUtilClassName(58500L));
+        assertEquals("com.tencent.wetype.plugin.hld.utils.i1", AppCompatibility.weTypeHeightHelperClassName(58500L));
         assertEquals("h3", AppCompatibility.weTypeUpdateResourceLayoutMethod(58500L));
         assertEquals("j3", AppCompatibility.weTypeModeFlowMethod(58500L));
         assertEquals("e2", AppCompatibility.weTypeRebuildAllMethod(58500L));
         assertEquals("i2", AppCompatibility.weTypeResetDataCacheMethod(58500L));
         assertEquals("j0", AppCompatibility.weTypeDefaultBodyHeightMethod(58500L));
         assertEquals("F2", AppCompatibility.weTypeSelfDrawScaleMethod(58500L));
+        assertArrayEquals(new String[]{"F2"}, AppCompatibility.weTypeSelfDrawScaleMethods(58500L));
 
         // WeType 4.0.1 (59201, 59xxx)
         assertTrue(AppCompatibility.isSupportedWeTypeM1Version(59000L));
@@ -713,17 +718,44 @@ public class ModuleLogicTest {
         assertTrue(AppCompatibility.isWeTypeV401(59000L));
         assertTrue(AppCompatibility.isWeTypeV401(59201L));
         assertTrue(AppCompatibility.isWeTypeV401(59999L));
+        assertTrue(AppCompatibility.isWeTypeV401OrLater(59201L));
+        assertFalse(AppCompatibility.isWeTypeV402OrLater(59999L));
+        assertEquals("com.tencent.wetype.plugin.hld.utils.m1", AppCompatibility.weTypeUiUtilClassName(59201L));
+        assertEquals("com.tencent.wetype.plugin.hld.utils.i1", AppCompatibility.weTypeHeightHelperClassName(59201L));
         assertEquals("f3", AppCompatibility.weTypeUpdateResourceLayoutMethod(59201L));
         assertEquals("h3", AppCompatibility.weTypeModeFlowMethod(59201L));
         assertEquals("c2", AppCompatibility.weTypeRebuildAllMethod(59201L));
         assertEquals("g2", AppCompatibility.weTypeResetDataCacheMethod(59201L));
         assertEquals("k0", AppCompatibility.weTypeDefaultBodyHeightMethod(59201L));
         assertEquals("B2", AppCompatibility.weTypeSelfDrawScaleMethod(59201L));
+        assertArrayEquals(new String[]{"B2"}, AppCompatibility.weTypeSelfDrawScaleMethods(59201L));
+
+        // WeType 4.0.2 (60201, 60xxx) and 4.0.3+ (structural resolution)
+        assertTrue(AppCompatibility.isSupportedWeTypeM1Version(60000L));
+        assertTrue(AppCompatibility.isSupportedWeTypeM1Version(60201L));
+        assertTrue(AppCompatibility.isSupportedWeTypeM1Version(61000L));
+        assertFalse(AppCompatibility.isWeTypeV401(60000L));
+        assertFalse(AppCompatibility.isWeTypeV401(60201L));
+        assertTrue(AppCompatibility.isWeTypeV401OrLater(60201L));
+        assertTrue(AppCompatibility.isWeTypeV402OrLater(60000L));
+        assertTrue(AppCompatibility.isWeTypeV402OrLater(60201L));
+        assertTrue(AppCompatibility.isWeTypeV402OrLater(61000L));
+        assertEquals("com.tencent.wetype.plugin.hld.utils.l1", AppCompatibility.weTypeUiUtilClassName(60201L));
+        assertEquals("com.tencent.wetype.plugin.hld.utils.h1", AppCompatibility.weTypeHeightHelperClassName(60201L));
+        assertEquals("f3", AppCompatibility.weTypeUpdateResourceLayoutMethod(60201L));
+        assertEquals("h3", AppCompatibility.weTypeModeFlowMethod(60201L));
+        assertEquals("c2", AppCompatibility.weTypeRebuildAllMethod(60201L));
+        assertEquals("g2", AppCompatibility.weTypeResetDataCacheMethod(60201L));
+        assertEquals("k0", AppCompatibility.weTypeDefaultBodyHeightMethod(60201L));
+        assertEquals("z2", AppCompatibility.weTypeSelfDrawScaleMethod(60201L));
+        assertArrayEquals(new String[]{"z2", "y2"}, AppCompatibility.weTypeSelfDrawScaleMethods(60201L));
 
         android.view.ViewGroup fakeContainer = new android.widget.FrameLayout(null);
         android.view.View fakeRoot = new android.view.View(null);
         assertTrue(fakeRoot == AppCompatibility.weTypeResetInputViewArg(58100L, fakeContainer, fakeRoot));
         assertTrue(fakeContainer == AppCompatibility.weTypeResetInputViewArg(59201L, fakeContainer, fakeRoot));
+        assertTrue(fakeContainer == AppCompatibility.weTypeResetInputViewArg(60201L, fakeContainer, fakeRoot));
+        assertTrue(fakeContainer == AppCompatibility.weTypeResetInputViewArg(61000L, fakeContainer, fakeRoot));
     }
 
     @Test
@@ -1581,5 +1613,60 @@ public class ModuleLogicTest {
         assertEquals("str:hi", mStr.invoke(sample, "hi"));
         assertEquals("intObj:7", mIntObj.invoke(sample, Integer.valueOf(7)));
         assertEquals("intPrim:9", mIntPrim.invoke(sample, 9));
+    }
+
+    @Test
+    public void coverResourceOverlay_staticMultiConfigPolicyAndUserDiffing() {
+        // Overlay enablement depends only on runtime + feature switches, never fold state
+        assertTrue(CoverResourceOverlay.shouldOverlayBeEnabled(true, true, true));
+        assertFalse(CoverResourceOverlay.shouldOverlayBeEnabled(false, true, true));
+        assertFalse(CoverResourceOverlay.shouldOverlayBeEnabled(true, false, true));
+        assertFalse(CoverResourceOverlay.shouldOverlayBeEnabled(true, true, false));
+
+        // All 4 status-bar dimens and all 4 inner-screen qualifiers are distinct and present
+        assertEquals(4, CoverResourceOverlay.STATUS_BAR_DIMEN_RESOURCES.length);
+        assertEquals(4, CoverResourceOverlay.INNER_SCREEN_CONFIGS.length);
+        java.util.Set<String> uniqueConfigs = new java.util.HashSet<>(
+                java.util.Arrays.asList(CoverResourceOverlay.INNER_SCREEN_CONFIGS));
+        assertEquals(4, uniqueConfigs.size());
+        assertTrue(uniqueConfigs.contains("w320dp-h720dp"));
+        assertTrue(uniqueConfigs.contains("w720dp-h320dp"));
+        assertTrue(uniqueConfigs.contains("h720dp"));
+        assertTrue(uniqueConfigs.contains("w720dp"));
+
+        // Cover-screen configs (native, rotated, BoundsCompat 0.8x/0.7x/0.65x, WeChat, IME) all resolve to 30 px
+        assertEquals(CoverResourceOverlay.COVER_APP_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(372, 428));
+        assertEquals(CoverResourceOverlay.COVER_APP_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(428, 372));
+        assertEquals(CoverResourceOverlay.COVER_APP_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(249, 428));
+        assertEquals(CoverResourceOverlay.COVER_APP_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(311, 535));
+        assertEquals(CoverResourceOverlay.COVER_APP_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(356, 612));
+        assertEquals(CoverResourceOverlay.COVER_APP_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(383, 659));
+        assertEquals(CoverResourceOverlay.COVER_APP_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(372, 655));
+
+        // Unfolded inner-screen configs (portrait, landscape, small/large/extreme DPI) all resolve to 146 px
+        assertEquals(CoverResourceOverlay.NATIVE_INNER_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(377, 896));
+        assertEquals(CoverResourceOverlay.NATIVE_INNER_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(896, 377));
+        assertEquals(CoverResourceOverlay.NATIVE_INNER_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(445, 1059));
+        assertEquals(CoverResourceOverlay.NATIVE_INNER_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(326, 776));
+        assertEquals(CoverResourceOverlay.NATIVE_INNER_STATUS_BAR_PX, CoverResourceOverlay.resolveStaticOverlayPx(306, 728));
+
+        // User diffing never re-notifies already-enabled user 0 when Dual Apps u999 starts later
+        java.util.Set<Integer> u0Enabled = java.util.Set.of(0);
+        assertEquals(
+                java.util.List.of(999),
+                CoverResourceOverlay.selectUsersNeedingUpdate(new int[]{0, 999}, u0Enabled, true));
+        assertEquals(
+                java.util.List.of(),
+                CoverResourceOverlay.selectUsersNeedingUpdate(new int[]{0, 999}, java.util.Set.of(0, 999), true));
+        assertEquals(
+                java.util.List.of(0),
+                CoverResourceOverlay.selectUsersNeedingUpdate(new int[]{0, 999}, u0Enabled, false));
+
+        // Cache fast-path detects newly started users and setting flips without touching OMS on fold/unfold
+        assertTrue(CoverResourceOverlay.allUsersMatchCache(new int[]{0}, u0Enabled, Boolean.TRUE, true));
+        assertFalse(CoverResourceOverlay.allUsersMatchCache(new int[]{0, 999}, u0Enabled, Boolean.TRUE, true));
+        assertFalse(CoverResourceOverlay.allUsersMatchCache(new int[]{0}, u0Enabled, Boolean.TRUE, false));
+        assertTrue(CoverResourceOverlay.allUsersMatchCache(new int[]{0, 999}, java.util.Set.of(), Boolean.FALSE, false));
+        assertFalse(CoverResourceOverlay.allUsersMatchCache(new int[]{0}, u0Enabled, null, true));
     }
 }

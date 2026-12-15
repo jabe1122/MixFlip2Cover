@@ -1586,10 +1586,7 @@ public final class SystemServerEntry extends XposedModule {
                     CoverResourceOverlay.syncForFoldState(false);
                     syncImeProcessesForFoldState(s, false);
                 }, FOLD_TOKEN, 0L);
-                h.postDelayed(() -> {
-                    CoverResourceOverlay.syncForFoldState(false);
-                    syncImeProcessesForFoldState(s, false);
-                }, FOLD_TOKEN, 280L);
+                h.postDelayed(() -> syncImeProcessesForFoldState(s, false), FOLD_TOKEN, 280L);
             }
         } catch (Throwable t) {
             error(t);
